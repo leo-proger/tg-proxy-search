@@ -73,7 +73,7 @@ class DownloadPublicProxiesTests(unittest.IsolatedAsyncioTestCase):
             "tg_proxy_search.public_source.urlopen",
             side_effect=URLError("offline"),
         ):
-            with self.assertRaisesRegex(RuntimeError, "Не удалось скачать публичный список"):
+            with self.assertRaisesRegex(RuntimeError, "Не удалось скачать список прокси"):
                 await download_public_proxies()
 
 

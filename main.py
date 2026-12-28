@@ -1,8 +1,8 @@
 """
 Интерактивный поиск MTProto-прокси.
 
-Сначала выберите источник: свежий парсинг Telegram-канала или публичный
-proxies.txt. Затем выберите, сколько прокси проверить.
+Сначала выберите источник: Telegram-канал или список прокси proxies.txt.
+Затем выберите, сколько прокси проверить.
 """
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import asyncio
 import subprocess
 import sys
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -39,6 +39,7 @@ MODE_FIND_TARGET = 1
 MODE_CHECK_ALL = 2
 MODE_UPDATE_PUBLIC_LIST = 3
 PUBLIC_PROXY_LIST_PATH = Path("proxies.txt")
+TELEGRAM_SESSION_FILE = str(Path(__file__).resolve().with_name("telethon.session"))
 
 @dataclass
 class RunSettings:
@@ -60,16 +61,17 @@ def _ask_int(prompt: str, minimum: int = 1) -> int:
         print(f"{C.FAIL}  Введите целое число ≥ {minimum}.{C.RST}")
 
 
-def _ask_float(prompt: str, minimum: float = 0.0) -> float:
+def _ask_hours(prompt: str) -> float:
     while True:
         raw = input(prompt).strip().replace(",", ".")
         try:
             value = float(raw)
-            if value > minimum:
+            if value > 0:
+                datetime.now(timezone.utc) - timedelta(hours=value)
                 return value
-        except ValueError:
+        except (ValueError, OverflowError):
             pass
-        print(f"{C.FAIL}  Введите число > {minimum}.{C.RST}")
+        print(f"{C.FAIL}  Введите допустимое положительное число часов.{C.RST}")
 
 
 def _format_last_updated(path: Path) -> str:
@@ -98,25 +100,28 @@ def _show_progress(label: str, current: int, total: int, *, suffix: str = "") ->
     )
 
 
-def prompt_settings() -> RunSettings:
+def prompt_source() -> int:
     print(f"{C.BOLD}Откуда взять прокси?{C.RST}")
-    print(f"  {C.BOLD}1{C.RST}  Спарсить свежие из Telegram-канала {C.DIM}(нужен VPN){C.RST}")
-    print(f"  {C.BOLD}2{C.RST}  Использовать публичный proxies.txt {C.DIM}(VPN не нужен){C.RST}")
+    print(f"  {C.BOLD}1{C.RST}  Спарсить свежие из Telegram-канала {C.DIM}(нужны VPN и вход в аккаунт){C.RST}")
+    print(f"  {C.BOLD}2{C.RST}  Использовать список прокси proxies.txt {C.DIM}(VPN не нужен){C.RST}")
     print(f"     {C.DIM}Последнее обновление: {_format_last_updated(PUBLIC_PROXY_LIST_PATH)}{C.RST}\n")
 
     while True:
         choice = input("Источник [1/2]: ").strip()
         if choice in ("1", "2"):
-            source = int(choice)
-            break
+            return int(choice)
         print(f"{C.FAIL}  Введите 1 или 2.{C.RST}")
 
+
+def prompt_settings(source: int | None = None) -> RunSettings:
+    if source is None:
+        source = prompt_source()
     print(f"\n{C.BOLD}Что сделать?{C.RST}")
     print(f"  {C.BOLD}1{C.RST}  Найти N рабочих прокси")
     if source == SOURCE_TELEGRAM:
         print(f"  {C.BOLD}2{C.RST}  Проверить прокси из постов за последние X часов")
     else:
-        print(f"  {C.BOLD}2{C.RST}  Обновить локальный proxies.txt")
+        print(f"  {C.BOLD}2{C.RST}  Обновить список прокси")
     print()
 
     if source == SOURCE_TELEGRAM:
@@ -143,7 +148,7 @@ def prompt_settings() -> RunSettings:
     if mode == MODE_FIND_TARGET:
         target_working = _ask_int("Сколько прокси найти? ")
     if source == SOURCE_TELEGRAM and mode == MODE_CHECK_ALL:
-        since_hours = _ask_float("За сколько последних часов брать посты? ")
+        since_hours = _ask_hours("За сколько последних часов брать посты? ")
 
     print()
     return RunSettings(
@@ -177,11 +182,10 @@ async def _auto_add_proxies(proxies: list[api.Proxy]) -> None:
 
 # ── Фазы ─────────────────────────────────────────────────────────────────────
 
-async def _run_fetch(config: api.Config, settings: RunSettings) -> api.FetchResult:
+async def _run_fetch(
+    config: api.Config, settings: RunSettings, *, channel_client=None
+) -> api.FetchResult:
     print(f"{C.BOLD}── Шаг 1: парсится канал{C.RST}")
-    print(f"{C.WARN}  VPN должен быть ВКЛЮЧЁН (Telegram должен быть доступен){C.RST}")
-    input(f"{C.DIM}  Включите VPN и нажмите Enter...{C.RST} ")
-    print()
 
     if settings.since_hours is not None:
         print(f"{C.DIM}  Парсится @{config.channel}, посты за последние {settings.since_hours:g}ч{C.RST}\n")
@@ -197,13 +201,13 @@ async def _run_fetch(config: api.Config, settings: RunSettings) -> api.FetchResu
         )
 
     _show_progress("Сканирование", 0, config.max_scan_messages, suffix="найдено: 0")
-    result = await api.fetch(config, since_hours=settings.since_hours, on_progress=on_progress)
+    result = await api.fetch(
+        config, since_hours=settings.since_hours, on_progress=on_progress,
+        channel_client=channel_client, session_file=TELEGRAM_SESSION_FILE,
+    )
 
     print()
     print(f"  {C.OK}Кандидатов найдено: {result.found}{C.RST}  {C.DIM}(просмотрено {result.scanned} постов){C.RST}")
-    if result.limit_reached:
-        print(f"{C.WARN}  ⚠ Лимит сканирования достигнут ({config.max_scan_messages} постов) — "
-              f"увеличьте MAX_SCAN_MESSAGES в .env.{C.RST}")
     if result.found == 0:
         window = f" за последние {settings.since_hours:g}ч" if settings.since_hours else ""
         print(f"{C.WARN}  ⚠ Прокси-кандидаты не найдены{window}.{C.RST}")
@@ -211,18 +215,8 @@ async def _run_fetch(config: api.Config, settings: RunSettings) -> api.FetchResu
     return result
 
 
-async def _run_public_fetch(config: api.Config) -> list[api.Proxy]:
-    print(f"{C.BOLD}── Шаг 1: загружается локальный публичный список{C.RST}")
-    print(f"{C.DIM}  Источник: {PUBLIC_PROXY_LIST_PATH}{C.RST}\n")
-    _show_progress("Загрузка", 0, 1)
-    candidates = api.load_local_public_proxies(PUBLIC_PROXY_LIST_PATH)
-    _show_progress("Загрузка", 1, 1, suffix=f"загружено: {len(candidates)}")
-    print("\n")
-    return candidates
-
-
 async def _run_public_update(config: api.Config) -> None:
-    print(f"{C.BOLD}── Обновляется локальный proxies.txt{C.RST}")
+    print(f"{C.BOLD}── Обновляется список прокси{C.RST}")
     print(f"{C.DIM}  Источник: {api.PUBLIC_PROXY_LIST_URL}{C.RST}\n")
     _show_progress("Обновление", 0, 1)
     saved = await api.update_local_public_proxies(
@@ -241,8 +235,9 @@ async def _run_check(
     *,
     candidates: list[api.Proxy] | None = None,
 ) -> api.CheckResult:
-    print(f"{C.BOLD}── Шаг 2: проверяется{C.RST}")
-    print(f"{C.WARN}  VPN должен быть ВЫКЛЮЧЁН (подключение идёт с вашего реального IP){C.RST}")
+    if settings.source == SOURCE_TELEGRAM:
+        print(f"{C.BOLD}── Шаг 2: проверяется{C.RST}")
+        print(f"{C.WARN}  VPN должен быть ВЫКЛЮЧЁН (подключение идёт с вашего реального IP){C.RST}")
     target = settings.target_working
     target_label = str(target) if target is not None else "все"
     print(f"{C.DIM}  Цель: {target_label}  |  таймаут: {config.tcp_timeout:g}с{C.RST}\n")
@@ -287,21 +282,25 @@ async def _do_check(
 
 # ── Оркестрация ───────────────────────────────────────────────────────────────
 
-async def run(settings: RunSettings, *, config: api.Config | None = None) -> None:
+async def run(
+    settings: RunSettings, *, config: api.Config | None = None,
+    fetch_result: api.FetchResult | None = None,
+) -> None:
     config = config or api.Config.from_env()
 
     if settings.source == SOURCE_PUBLIC_LIST and settings.mode == MODE_CHECK_ALL:
-        raise ValueError("Режим проверки всего списка недоступен для публичного списка")
+        raise ValueError("Проверка всех прокси недоступна для источника proxies.txt")
     if settings.source == SOURCE_PUBLIC_LIST and settings.mode == MODE_UPDATE_PUBLIC_LIST:
         await _run_public_update(config)
         return
     if settings.source == SOURCE_PUBLIC_LIST:
-        candidates = await _run_public_fetch(config)
+        candidates = api.load_local_public_proxies(PUBLIC_PROXY_LIST_PATH)
         await _wait_for_vpn_disabled()
         check_result = await _run_check(config, settings, candidates=candidates)
         working = check_result.working
     else:
-        fetch_result = await _run_fetch(config, settings)
+        if fetch_result is None:
+            fetch_result = await _run_fetch(config, settings)
         if fetch_result.found == 0:
             return
 
@@ -320,7 +319,9 @@ async def run(settings: RunSettings, *, config: api.Config | None = None) -> Non
 
     print(f"{C.BOLD}── Результат{C.RST}  {C.DIM}(ссылки вставлять в браузер){C.RST}\n")
     for result in working:
-        print(f"   {result.proxy.tg_link()} ({result.latency_ms}мс)")
+        print(f"{C.DIM}Пинг {result.latency_ms} мс{C.RST}")
+        print(result.proxy.tg_link())
+        print()
 
     if config.auto_add_to_telegram:
         await _auto_add_proxies([result.proxy for result in working])
@@ -329,8 +330,19 @@ async def run(settings: RunSettings, *, config: api.Config | None = None) -> Non
 async def interactive_loop(config: api.Config | None = None) -> None:
     config = config or api.Config.from_env()
     while True:
-        settings = prompt_settings()
-        await run(settings, config=config)
+        source = prompt_source()
+        try:
+            if source == SOURCE_TELEGRAM:
+                async with api.open_channel_session(config, TELEGRAM_SESSION_FILE) as client:
+                    settings = prompt_settings(source)
+                    fetched = await _run_fetch(config, settings, channel_client=client)
+                await run(settings, config=config, fetch_result=fetched)
+            else:
+                await run(prompt_settings(source), config=config)
+        except EOFError:
+            return
+        except Exception as error:
+            print(f"\n{C.FAIL}  Ошибка: {error}{C.RST}")
 
         print(f"\n{C.BOLD}Нажмите Enter, чтобы вернуться в меню, или q, чтобы выйти.{C.RST}")
         choice = input(f"{C.DIM}> {C.RST}").strip().lower()
@@ -346,7 +358,5 @@ if __name__ == "__main__":
         print(f"\n{C.WARN}  Прервано.{C.RST}")
     except RuntimeError as e:
         print(f"\n{C.FAIL}  Ошибка: {e}{C.RST}")
-        if "Session not authorized" in str(e):
-            print(f"{C.DIM}  Запустите авторизацию из README и повторите.{C.RST}")
     except Exception as e:
         print(f"\n{C.FAIL}  Неожиданная ошибка: {e}{C.RST}")

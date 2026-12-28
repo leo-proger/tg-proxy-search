@@ -47,7 +47,7 @@ async def download_public_proxies(
         text = await asyncio.to_thread(_download_text, url, timeout)
         return parse_public_proxy_list(text)
     except (OSError, URLError, UnicodeDecodeError, ValueError) as error:
-        raise RuntimeError(f"Не удалось скачать публичный список прокси: {error}") from error
+        raise RuntimeError(f"Не удалось скачать список прокси: {error}") from error
 
 
 async def update_local_public_proxies(

@@ -1,14 +1,52 @@
 from __future__ import annotations
 
+import tempfile
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from tg_proxy_search.config import Config
-from tg_proxy_search.core import check
+from tg_proxy_search.core import check, fetch
 from tg_proxy_search.models import Proxy
 
 
+class FetchLoginTests(unittest.IsolatedAsyncioTestCase):
+    async def test_login_is_only_requested_for_an_unauthorized_interactive_session(self) -> None:
+        for authorized, interactive in ((False, True), (True, True), (False, False)):
+            with self.subTest(authorized=authorized, interactive=interactive):
+                client = MagicMock()
+                client.connect = AsyncMock()
+                client.disconnect = AsyncMock()
+                client.get_me = AsyncMock(return_value=object() if authorized else None)
+                client.start = AsyncMock()
+                with tempfile.TemporaryDirectory() as directory:
+                    config = Config(candidates_file=str(Path(directory) / "proxies.json"))
+                    with patch("tg_proxy_search.core.TelegramClient", return_value=client) as factory:
+                        if not authorized and not interactive:
+                            with self.assertRaisesRegex(RuntimeError, "Session not authorized"):
+                                await fetch(config)
+                        else:
+                            await fetch(config, interactive_login=interactive)
+                        factory.assert_called_once_with("telethon", config.api_id, config.api_hash)
+                if interactive and not authorized:
+                    client.start.assert_awaited_once()
+                else:
+                    client.start.assert_not_awaited()
+                client.disconnect.assert_awaited_once()
+
+
 class CheckResultLatencyTests(unittest.IsolatedAsyncioTestCase):
+    def test_nonpositive_concurrency_is_rejected(self) -> None:
+        for value in (0, -1):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "PROXY_CHECK_CONCURRENCY"):
+                Config(proxy_check_concurrency=value)
+
+    async def test_unexpected_checker_error_is_reported(self) -> None:
+        proxy = Proxy("example.com", 443, "secret")
+        with patch("tg_proxy_search.core.check_proxy", side_effect=RuntimeError("checker failed")):
+            with self.assertRaisesRegex(RuntimeError, "checker failed"):
+                await check(self.config(), candidates=[proxy])
+
     def config(self) -> Config:
         return Config(api_id=1, api_hash="hash", proxy_check_concurrency=1)
 

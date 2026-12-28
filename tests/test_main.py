@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import main
 import tg_proxy_search as api
@@ -36,7 +36,7 @@ class PromptSettingsTests(unittest.TestCase):
         self.assertEqual(settings.source, main.SOURCE_PUBLIC_LIST)
         self.assertEqual(settings.mode, main.MODE_UPDATE_PUBLIC_LIST)
         self.assertNotEqual(settings.mode, main.MODE_CHECK_ALL)
-        self.assertNotIn("Проверить весь публичный список", output)
+        self.assertNotIn("Проверить прокси из постов", output)
         self.assertNotIn("Перепроверить", output)
 
     def test_public_source_can_limit_number_of_successful_proxies(self) -> None:
@@ -51,13 +51,13 @@ class PromptSettingsTests(unittest.TestCase):
 
         self.assertEqual(settings.source, main.SOURCE_PUBLIC_LIST)
         self.assertEqual(settings.mode, main.MODE_UPDATE_PUBLIC_LIST)
-        self.assertIn("Обновить локальный proxies.txt", output)
+        self.assertIn("Обновить список прокси", output)
 
     def test_public_source_describes_the_local_list(self) -> None:
         _settings, output = self.prompt(["2", "1", "1"])
 
-        self.assertIn("Использовать публичный proxies.txt", output)
-        self.assertNotIn("Скачать из публичного proxies.txt", output)
+        self.assertIn("Использовать список прокси proxies.txt", output)
+        self.assertNotIn("публичн", output.lower())
 
     def test_missing_local_list_has_clear_update_status(self) -> None:
         formatter = getattr(main, "_format_last_updated", None)
@@ -77,8 +77,8 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("main._run_public_fetch", side_effect=AssertionError("public fetch must not run")),
-            self.assertRaisesRegex(ValueError, "недоступен для публичного списка"),
+            patch("main.api.load_local_public_proxies", side_effect=AssertionError("public fetch must not run")),
+            self.assertRaisesRegex(ValueError, "недоступна для источника proxies.txt"),
         ):
             await main.run(settings, config=api.Config(api_id=1, api_hash="hash"))
 
@@ -87,7 +87,7 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
             path.write_text("fresh\n", encoding="utf-8")
             return 1
 
-        async def no_candidates(_config: api.Config) -> list[api.Proxy]:
+        def no_candidates(_path: Path) -> list[api.Proxy]:
             return []
 
         async def no_results(*_args, **_kwargs) -> api.CheckResult:
@@ -105,7 +105,7 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
             with (
                 patch("main.PUBLIC_PROXY_LIST_PATH", path, create=True),
                 patch("main.api.update_local_public_proxies", new=update_local),
-                patch("main._run_public_fetch", new=no_candidates),
+                patch("main.api.load_local_public_proxies", new=no_candidates),
                 patch("main._run_check", new=no_results),
                 redirect_stdout(io.StringIO()),
             ):
@@ -129,7 +129,11 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
                 patch("main.api.download_public_proxies", new=reject_remote_download),
                 redirect_stdout(io.StringIO()),
             ):
-                candidates = await main._run_public_fetch(api.Config(api_id=1, api_hash="hash"))
+                settings = main.RunSettings(main.SOURCE_PUBLIC_LIST, main.MODE_FIND_TARGET, 1, None)
+                with patch("main._wait_for_vpn_disabled"), patch("main._run_check") as check:
+                    check.return_value = api.CheckResult()
+                    await main.run(settings)
+                candidates = check.call_args.kwargs["candidates"]
 
             self.assertEqual(path.read_text(encoding="utf-8"), original_contents)
 
@@ -139,13 +143,13 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
         public_proxy = api.Proxy("local.example", 443, "local-secret")
         confirmed = False
 
-        async def local_candidates(_config: api.Config) -> list[api.Proxy]:
+        def local_candidates(_path: Path) -> list[api.Proxy]:
             return [public_proxy]
 
         async def check_after_confirmation(
             _config: api.Config,
-            _settings: main.RunSettings,
             *,
+            target_working: int | None = None,
             candidates: list[api.Proxy] | None = None,
         ) -> api.CheckResult:
             self.assertTrue(confirmed, "checking started before VPN confirmation")
@@ -165,8 +169,8 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("main._run_public_fetch", new=local_candidates),
-            patch("main._run_check", new=check_after_confirmation),
+            patch("main.api.load_local_public_proxies", new=local_candidates),
+            patch("main._do_check", new=check_after_confirmation),
             patch("builtins.input", new=confirm_vpn_disabled),
             redirect_stdout(output := io.StringIO()),
         ):
@@ -174,11 +178,13 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(confirmed)
         self.assertIn("Выключите VPN и нажмите Enter для начала проверки", output.getvalue())
+        self.assertNotIn("Шаг", output.getvalue())
+        self.assertNotIn("Загрузка", output.getvalue())
 
     async def test_public_source_reports_when_target_is_not_met(self) -> None:
         public_proxy = api.Proxy("public.example", 443, "secret")
 
-        async def download_public(_config: api.Config) -> list[api.Proxy]:
+        def download_public(_path: Path) -> list[api.Proxy]:
             return [public_proxy]
 
         async def check_candidates(
@@ -203,7 +209,7 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
         output = io.StringIO()
 
         with (
-            patch("main._run_public_fetch", new=download_public),
+            patch("main.api.load_local_public_proxies", new=download_public),
             patch("main._run_check", new=check_candidates),
             patch("builtins.input", return_value=""),
             redirect_stdout(output),
@@ -217,7 +223,7 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
         slow = api.Proxy("slow.example", 443, "slow-secret")
         results = [api.CheckedProxy(fast, 87), api.CheckedProxy(slow, 291)]
 
-        async def local_candidates(_config: api.Config) -> list[api.Proxy]:
+        def local_candidates(_path: Path) -> list[api.Proxy]:
             return [fast, slow]
 
         async def checked_results(*_args: object, **_kwargs: object) -> api.CheckResult:
@@ -234,7 +240,7 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
         )
 
         with (
-            patch("main._run_public_fetch", new=local_candidates),
+            patch("main.api.load_local_public_proxies", new=local_candidates),
             patch("main._wait_for_vpn_disabled", new=vpn_is_disabled),
             patch("main._run_check", new=checked_results),
             redirect_stdout(output := io.StringIO()),
@@ -242,13 +248,58 @@ class RunSourceTests(unittest.IsolatedAsyncioTestCase):
             await main.run(settings, config=api.Config(api_id=1, api_hash="hash"))
 
         rendered = output.getvalue()
-        self.assertIn(f"{fast.tg_link()} (87мс)", rendered)
-        self.assertIn(f"{slow.tg_link()} (291мс)", rendered)
-        self.assertLess(rendered.index(fast.tg_link()), rendered.index(slow.tg_link()))
-        self.assertNotIn("мс", fast.tg_link())
+        lines = rendered.splitlines()
+        fast_index = lines.index(fast.tg_link())
+        slow_index = lines.index(slow.tg_link())
+        self.assertIn("Пинг 87 мс", lines[fast_index - 1])
+        self.assertIn("Пинг 291 мс", lines[slow_index - 1])
+        self.assertLess(fast_index, slow_index)
 
 
 class InteractiveLoopTests(unittest.IsolatedAsyncioTestCase):
+    async def test_missing_public_list_allows_update_from_menu(self) -> None:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("main._run_public_update") as update,
+            patch("builtins.input", side_effect=["2", "1", "1", "", "2", "2", "q"]),
+            redirect_stdout(output := io.StringIO()),
+        ):
+            with patch("main.PUBLIC_PROXY_LIST_PATH", Path(directory) / "proxies.txt"):
+                await main.interactive_loop(api.Config())
+
+        self.assertIn("Не удалось загрузить локальный список прокси", output.getvalue())
+        update.assert_awaited_once()
+
+    def test_hours_prompt_rejects_nonfinite_and_overflowing_numbers(self) -> None:
+        with patch("builtins.input", side_effect=["inf", "1e100", "1,5"]), redirect_stdout(io.StringIO()):
+            self.assertEqual(main._ask_hours("Часы"), 1.5)
+
+    async def test_telegram_login_and_scan_share_one_connection(self) -> None:
+        client = MagicMock()
+        client.connect = AsyncMock()
+        client.disconnect = AsyncMock()
+        client.get_me = AsyncMock(return_value=None)
+
+        async def authorize(**_kwargs: object) -> None:
+            self.assertNotIn("Что сделать?", output.getvalue())
+
+        client.start = AsyncMock(side_effect=authorize)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("tg_proxy_search.core.TelegramClient", return_value=client) as factory,
+            patch("builtins.input", side_effect=["1", "1", "2", "q"]),
+            redirect_stdout(output := io.StringIO()),
+        ):
+            config = api.Config(candidates_file=str(Path(directory) / "proxies.json"))
+            await main.interactive_loop(config)
+
+        factory.assert_called_once_with(main.TELEGRAM_SESSION_FILE, config.api_id, config.api_hash)
+        client.start.assert_awaited_once()
+        client.get_me.assert_awaited_once()
+        client.iter_messages.assert_called_once()
+        client.disconnect.assert_awaited_once()
+        self.assertIn("нужны VPN и вход в аккаунт", output.getvalue())
+
     async def test_enter_returns_to_menu_and_q_exits(self) -> None:
         interactive_loop = getattr(main, "interactive_loop", None)
         self.assertIsNotNone(interactive_loop)
@@ -265,7 +316,9 @@ class InteractiveLoopTests(unittest.IsolatedAsyncioTestCase):
             completed.append(selected)
 
         with (
+            patch("main.prompt_source", return_value=main.SOURCE_PUBLIC_LIST),
             patch("main.prompt_settings", side_effect=[settings, settings]),
+            patch("main.api.open_channel_session") as login,
             patch("main.run", new=complete_run),
             patch("builtins.input", side_effect=["", "q"]),
             redirect_stdout(output := io.StringIO()),
@@ -273,6 +326,7 @@ class InteractiveLoopTests(unittest.IsolatedAsyncioTestCase):
             await interactive_loop(api.Config(api_id=1, api_hash="hash"))
 
         self.assertEqual(completed, [settings, settings])
+        login.assert_not_called()
         self.assertIn("Нажмите Enter, чтобы вернуться в меню", output.getvalue())
 
 
@@ -330,22 +384,6 @@ class CheckProgressTests(unittest.IsolatedAsyncioTestCase):
 
 
 class PhaseProgressTests(unittest.IsolatedAsyncioTestCase):
-    async def test_local_public_list_load_moves_from_empty_to_full_bar(self) -> None:
-        proxy = api.Proxy("public.example", 443, "secret")
-
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "proxies.txt"
-            path.write_text(f"{proxy.tg_link()}\n", encoding="utf-8")
-            with (
-                patch("main.PUBLIC_PROXY_LIST_PATH", path),
-                redirect_stdout(output := io.StringIO()),
-            ):
-                await main._run_public_fetch(api.Config(api_id=1, api_hash="hash"))
-
-        rendered = output.getvalue()
-        self.assertIn("0% 0/1", rendered)
-        self.assertIn("100% 1/1", rendered)
-
     async def test_local_list_update_moves_from_empty_to_full_bar(self) -> None:
         async def update_local(_path: Path, *, timeout: float) -> int:
             return 25
@@ -364,7 +402,7 @@ class PhaseProgressTests(unittest.IsolatedAsyncioTestCase):
     async def test_telegram_fetch_shows_scan_limit_progress(self) -> None:
         proxy = api.Proxy("telegram.example", 443, "secret")
 
-        async def fetch_with_progress(_config, *, since_hours, on_progress):
+        async def fetch_with_progress(_config, *, since_hours, on_progress, channel_client, session_file):
             on_progress(api.FetchProgress(found=1, scanned=250))
             return api.FetchResult(candidates=[proxy], scanned=250)
 

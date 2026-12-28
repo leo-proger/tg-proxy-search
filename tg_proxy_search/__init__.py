@@ -7,6 +7,7 @@ from .core import (
     OnCheckEvent,
     OnFetchProgress,
     ProxyChecked,
+    open_channel_session,
     check,
     fetch,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "Config",
     "Proxy",
     "fetch",
+    "open_channel_session",
     "check",
     "FetchProgress",
     "FetchResult",

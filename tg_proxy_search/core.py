@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Callable
@@ -9,7 +10,7 @@ from typing import Callable
 from telethon import TelegramClient
 
 from .checker import check_proxy
-from .config import Config
+from .config import Config, MAX_FETCHED_PROXIES
 from .models import Proxy
 from .parser import extract_from_message
 
@@ -84,12 +85,35 @@ class CheckResult:
 
 # ── API ───────────────────────────────────────────────────────────────────────
 
+@asynccontextmanager
+async def _channel_client(config: Config, session_file: str, interactive_login: bool):
+    client = TelegramClient(session_file, config.api_id, config.api_hash)
+    try:
+        await client.connect()
+        if await client.get_me() is None:
+            if not interactive_login:
+                raise RuntimeError("Session not authorized. The telethon.session file is missing or expired.")
+            await client.start(
+                phone=lambda: input("Номер телефона Telegram (с кодом страны): ").strip(),
+                code_callback=lambda: input("Код из Telegram: ").strip(),
+            )
+        yield client
+    finally:
+        await client.disconnect()
+
+
+def open_channel_session(config: Config, session_file: str = "telethon"):
+    return _channel_client(config, session_file, interactive_login=True)
+
+
 async def fetch(
     config: Config,
     *,
     since_hours: float | None = None,
     session_file: str = "telethon",
     on_progress: OnFetchProgress | None = None,
+    interactive_login: bool = False,
+    channel_client: TelegramClient | None = None,
 ) -> FetchResult:
     """
     Шаг 1 (VPN включён): парсит канал с прокси от новых к старым, сохраняет кандидатов.
@@ -98,17 +122,19 @@ async def fetch(
     - since_hours=X    : сканирует до поста старше X часов
                          (также ограничено config.max_scan_messages).
 
-    Бросает RuntimeError, если сессия не авторизована.
+    Собирает не более MAX_FETCHED_PROXIES уникальных кандидатов.
+    Без interactive_login требует уже авторизованную сессию.
     """
     cutoff = (
         datetime.now(timezone.utc) - timedelta(hours=since_hours)
         if since_hours is not None else None
     )
 
-    async with TelegramClient(session_file, config.api_id, config.api_hash) as client:
-        if not await client.is_user_authorized():
-            raise RuntimeError("Session not authorized. The telethon.session file is missing or expired.")
-
+    connection = (
+        nullcontext(channel_client) if channel_client is not None
+        else _channel_client(config, session_file, interactive_login)
+    )
+    async with connection as client:
         candidates: list[Proxy] = []
         seen: set[tuple[str, int, str]] = set()
         scanned = 0
@@ -131,6 +157,10 @@ async def fetch(
                     candidates.append(proxy)
                     if on_progress:
                         on_progress(FetchProgress(found=len(candidates), scanned=scanned))
+                    if len(candidates) == MAX_FETCHED_PROXIES:
+                        break
+            if len(candidates) == MAX_FETCHED_PROXIES:
+                break
 
     # Новые посты первыми; прокси без даты идут в конец.
     candidates.sort(key=_posted_sort_key, reverse=True)
@@ -138,7 +168,9 @@ async def fetch(
     with open(config.candidates_file, "w") as f:
         json.dump([asdict(p) for p in candidates], f, indent=2)
 
-    limit_reached = scanned >= config.max_scan_messages and not reached_cutoff
+    limit_reached = len(candidates) == MAX_FETCHED_PROXIES or (
+        scanned >= config.max_scan_messages and not reached_cutoff
+    )
     return FetchResult(
         candidates=candidates,
         scanned=scanned,
@@ -170,8 +202,6 @@ async def check(
         candidates = [Proxy.from_dict(d) for d in raw]
 
     total = len(candidates)
-
-    asyncio.get_running_loop().set_exception_handler(lambda _l, _c: None)  # подавляем шум Telethon
 
     working: list[CheckedProxy] = []
     checked = 0
@@ -215,13 +245,22 @@ async def check(
                 else:
                     emit(proxy, False)
 
-        await asyncio.gather(*[asyncio.create_task(test_one(p)) for p in proxies], return_exceptions=True)
+        tasks = [asyncio.create_task(test_one(proxy)) for proxy in proxies]
+        try:
+            await asyncio.gather(*tasks)
+        except BaseException:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
         return failures
 
     if candidates and not target_reached():
         failures = await run_pass(candidates, config.proxy_check_concurrency, defer_failures=True)
         if failures and not stop.is_set():
-            retry_concurrency = max(2, config.proxy_check_concurrency // 4)
+            retry_concurrency = min(
+                config.proxy_check_concurrency, max(2, config.proxy_check_concurrency // 4)
+            )
             await run_pass(failures, retry_concurrency, defer_failures=False)
 
     result_working = working[:target_working] if target_working is not None else working
