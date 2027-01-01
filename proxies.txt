@@ -1,3 +1,13 @@
+tg://proxy?server=Recipes.orchardloaf.com&port=8443&secret=eee8ef05f93ea342c9373a9c51aa77d2986d69737472696467652e76616c656e6361726f6173742e636f6d
+tg://proxy?server=StuDio.harborkiln.com&port=8443&secret=eee8ef05f93ea342c9373a9c51aa77d29862617972696467652e76616c656e6361726f6173742e636f6d
+tg://proxy?server=russia.knox-proxy.world&port=4515&secret=eee9a4f23b1d768c04a8d7f39120ca5b6e626973636f7474692e79656b74616e65742e636f6d
+tg://proxy?server=taBles.tamarwood.com&port=8443&secret=ee434e6da30e1ad637836222a73ceddeb6616c646572706174682e6272656e6b746563682e636f6d
+tg://proxy?server=oRderS.cedarbakes.com&port=8443&secret=ee434e6da30e1ad637836222a73ceddeb66f616b2e74617276656e6c6f6769632e636f6d
+tg://proxy?server=65.109.191.104&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
+tg://proxy?server=65.109.191.200&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
+tg://proxy?server=91.98.105.201&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
+tg://proxy?server=tamaRwood.com&port=8443&secret=eecaca4ccb0d6f41c58aef1775be47badc616c646572706174682e6272656e6b746563682e636f6d
+tg://proxy?server=cedaRbakes.com&port=8443&secret=eecaca4ccb0d6f41c58aef1775be47badc6f616b2e74617276656e6c6f6769632e636f6d
 tg://proxy?server=xxxxxxxxxxxxxx.top&port=443&secret=ee7878787878787878b66e57cc03438ef678787878787878787878787878782e746f70
 tg://proxy?server=zzzzzzzzzzzzzzzz.top&port=443&secret=ee7a7a7a7a7a7a7a7a32dee75c442b80cb7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a2e746f70
 tg://proxy?server=62.60.223.175&port=8080&secret=EERighJJvXrFGRMCIMJdCQ
@@ -23,9 +33,6 @@ tg://proxy?server=138.199.216.233&port=8443&secret=dd104462821249bd7ac519130220c
 tg://proxy?server=138.199.220.230&port=8443&secret=dd104462821249bd7ac519130220c25d09
 tg://proxy?server=online.prxtg.top&port=443&secret=eeb0e34b2c1bef72ac06b44351571b978e6f6e6c696e652e70727874672e746f70
 tg://proxy?server=62.60.223.120&port=8443&secret=EERighJJvXrFGRMCIMJdCQ
-tg://proxy?server=3etare.co.uk.&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
-tg://proxy?server=nocloudnew.co.uk.&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
-tg://proxy?server=support.infinityhalo.co.uk.&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
 tg://proxy?server=BUns.lanternloaf.com&port=8443&secret=ee6a39e9d7ed5ff69c3b66432696f2492f6865617468706174682e646f726e61766f6c742e636f6d
 tg://proxy?server=jaMs.quincebarn.com&port=8443&secret=ee6a39e9d7ed5ff69c3b66432696f2492f72697665722e6b657374726f627974652e636f6d
 tg://proxy?server=im.dumaniltd.co.uk&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
@@ -41,7 +48,6 @@ tg://proxy?server=harBOrkiln.com&port=8443&secret=ee3a71261203958fcead0e6914cd87
 tg://proxy?server=orChardloAf.com&port=8443&secret=ee3a71261203958fcead0e6914cd8792516d69737472696467652e76616c656e6361726f6173742e636f6d
 tg://proxy?server=orDeRs.cedarbakes.com&port=8443&secret=ee73ad0a5388d28e4f122b62bd3a426f846f616b2e74617276656e6c6f6769632e636f6d
 tg://proxy?server=tableS.tamarwood.com&port=8443&secret=ee73ad0a5388d28e4f122b62bd3a426f84616c646572706174682e6272656e6b746563682e636f6d
-tg://proxy?server=russia.knox-proxy.world&port=4515&secret=eee9a4f23b1d768c04a8d7f39120ca5b6e626973636f7474692e79656b74616e65742e636f6d
 tg://proxy?server=pAstRy.lanternloaf.com&port=8443&secret=ee80529189f360afb34340c33eb55637886865617468706174682e646f726e61766f6c742e636f6d
 tg://proxy?server=OrcharD.quincebarn.com&port=8443&secret=ee80529189f360afb34340c33eb556378872697665722e6b657374726f627974652e636f6d
 tg://proxy?server=2.31.115.149&port=443&secret=eeNEgYdJvXrFGRMCIMJdCQ
@@ -188,6 +194,9 @@ tg://proxy?server=edgespindle.org&port=443&secret=eebec6acb2a5464709485d7cbeedd8
 tg://proxy?server=4x4.subaru-volga.com&port=443&secret=ee54701e1686de96a44721501a7bee9e4c6c796e657474652e6d79726b612e6469676974616c
 tg://proxy?server=kvas.kemerovo.online&port=8443&secret=ee888877776666555544443333222211117474322e6d79726b612e6469676974616c
 tg://proxy?server=parts.kemerovo.online&port=443&secret=ee1111222233334444555566667777888874342e6d79726b612e6469676974616c
+tg://proxy?server=support.infinityhalo.co.uk.&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
+tg://proxy?server=3etare.co.uk.&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
+tg://proxy?server=nocloudnew.co.uk.&port=8443&secret=eeNEgYdJvXrFGRMCIMJdCQ
 tg://proxy?server=94.183.203.127&port=443&secret=8ab657a7dc20c566dec2da8c37fca122
 tg://proxy?server=85.133.219.41&port=8443&secret=EERighJJvXrFGRMCIMJdCQ
 tg://proxy?server=matrixxx.vip&port=443&secret=eed0c83b444210a4302be4b1fe17714d4e6d617472697878782e766970
@@ -989,12 +998,3 @@ tg://proxy?server=relay.surfvpn.app&port=443&secret=eedf44a4347c1eb8938c7e63340b
 tg://proxy?server=Rostam.ir.igakwvwa.info.&port=7443&secret=eeNEgYdJvXrFGRMCIMJdCQ
 tg://proxy?server=208.87.242.223&port=8443&secret=EERighJJvXrFGRMCIMjdCQ
 tg://proxy?server=edge-pl.vetka.rest&port=443&secret=eeb6e1ab49f971ecdd9d3a2220a6784c687777772e626f6f6b696e672e636f6d
-tg://proxy?server=vile61.foxglade.xyz&port=443&secret=ee920a4026fcc79354d87c30db9280e578786170692e6f7a6f6e2e7275
-tg://proxy?server=gato74.saltfern.xyz&port=443&secret=ee214011ba04108a7b1836df3a5e918b3b706574726f766963682e7275
-tg://proxy?server=mirizo22.copperwren.click&port=443&secret=ee920a4026fcc79354d87c30db9280e578706574726f766963682e7275
-tg://proxy?server=nema57.quietfjord.click&port=443&secret=eeb8e5365580b9ad3c2ee355dfcbc245e5786170692e6f7a6f6e2e7275
-tg://proxy?server=gazo19.mosswren.vip&port=443&secret=eefd9a9e2ac2851ddc327fe5971e25a87d786170692e6f7a6f6e2e7275
-tg://proxy?server=vima74.tidelark.cc&port=443&secret=ee14697011e0c73f03e95d7b6919a2252b786170692e6f7a6f6e2e7275
-tg://proxy?server=vitori41.tidelark.cc&port=443&secret=ee214011ba04108a7b1836df3a5e918b3b706574726f766963682e7275
-tg://proxy?server=makama85.mosswren.vip&port=443&secret=eeb8e5365580b9ad3c2ee355dfcbc245e5786170692e6f7a6f6e2e7275
-tg://proxy?server=nypo94.mosswren.vip&port=443&secret=ee24c8636b7e946779a023ee708370719b706574726f766963682e7275
